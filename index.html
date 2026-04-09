@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Amazon Review HTML → CSV</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #0f1115;
+      --panel: #171a21;
+      --panel-2: #1f2430;
+      --text: #e8ecf1;
+      --muted: #9aa4b2;
+      --accent: #5aa9ff;
+      --border: #2d3445;
+      --good: #27ae60;
+      --warn: #f39c12;
+      --bad: #e74c3c;
+    }
+
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f5f7fb;
+        --panel: #ffffff;
+        --panel-2: #f8fafc;
+        --text: #111827;
+        --muted: #5b6472;
+        --accent: #1565c0;
+        --border: #d7deea;
+        --good: #1f8f4e;
+        --warn: #b26b00;
+        --bad: #c0392b;
+      }
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    .wrap {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    h1 {
+      font-size: 1.6rem;
+      margin: 0 0 8px;
+    }
+
+    .sub {
+      color: var(--muted);
+      margin: 0 0 20px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1.3fr 0.7fr;
+      gap: 20px;
+    }
+
+    @media (max-width: 900px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+    }
+
+    label {
+      display: block;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 520px;
+      resize: vertical;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 14px;
+      font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 14px;
+      align-items: center;
+    }
+
+    button, .file-label {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      padding: 10px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-weight: 600;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: white;
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    input[type="file"] {
+      display: none;
+    }
+
+    .meta, .log {
+      font-size: 0.95rem;
+      color: var(--muted);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .stat {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .stat:last-child { border-bottom: none; }
+
+    .pill {
+      display: inline-block;
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+    }
+
+    .good { background: color-mix(in srgb, var(--good) 18%, transparent); color: var(--good); }
+    .warn { background: color-mix(in srgb, var(--warn) 18%, transparent); color: var(--warn); }
+    .bad { background: color-mix(in srgb, var(--bad) 18%, transparent); color: var(--bad); }
+
+    .preview {
+      margin-top: 16px;
+      overflow: auto;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--panel-2);
+      max-height: 320px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.9rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    th {
+      position: sticky;
+      top: 0;
+      background: var(--panel);
+      z-index: 1;
+    }
+
+    .small {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .footer-note {
+      margin-top: 12px;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Amazon Review HTML → CSV</h1>
+    <p class="sub">Paste raw Amazon review HTML or load an .html/.txt file, parse the reviews locally in your browser, preview the results, then download a CSV.</p>
+
+    <div class="grid">
+      <section class="card">
+        <label for="htmlInput">Amazon review HTML</label>
+        <textarea id="htmlInput" spellcheck="false" placeholder="Paste the raw HTML here..."></textarea>
+
+        <div class="controls">
+          <label class="file-label" for="fileInput">Load file</label>
+          <input id="fileInput" type="file" accept=".html,.htm,.txt,text/html,text/plain" />
+
+          <button id="parseBtn" class="primary">Parse reviews</button>
+          <button id="downloadBtn" disabled>Download CSV</button>
+          <button id="clearBtn">Clear</button>
+        </div>
+
+        <div class="footer-note">
+          This runs fully client-side. Nothing is uploaded anywhere. Large pasted HTML is supported as far as the browser's memory allows.
+        </div>
+
+        <div class="preview" id="previewWrap" hidden>
+          <table id="previewTable"></table>
+        </div>
+      </section>
+
+      <aside class="card">
+        <label>Parse summary</label>
+        <div id="summary" class="meta">No data parsed yet.</div>
+
+        <div style="height: 12px"></div>
+        <label>Status log</label>
+        <div id="log" class="log">Waiting for input.</div>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    const htmlInput = document.getElementById('htmlInput');
+    const fileInput = document.getElementById('fileInput');
+    const parseBtn = document.getElementById('parseBtn');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const summary = document.getElementById('summary');
+    const logEl = document.getElementById('log');
+    const previewWrap = document.getElementById('previewWrap');
+    const previewTable = document.getElementById('previewTable');
+
+    let parsedRows = [];
+
+    function setLog(message) {
+      logEl.textContent = message;
+    }
+
+    function safeText(node) {
+      return (node?.textContent || '').replace(/\s+/g, ' ').trim();
+    }
+
+    function normalizeMultilineText(node) {
+      if (!node) return '';
+      return (node.textContent || '')
+        .replace(/\u00a0/g, ' ')
+        .replace(/[ \t]+/g, ' ')
+        .replace(/\n\s*\n+/g, '\n')
+        .split('\n')
+        .map(line => line.trim())
+        .filter(Boolean)
+        .join('\n')
+        .trim();
+    }
+
+    function extractCountryAndReviewedOn(reviewDateRaw) {
+      const result = { country: '', reviewed_on: '', raw_review_date: reviewDateRaw || '' };
+      if (!reviewDateRaw) return result;
+
+      const match = reviewDateRaw.match(/^Reviewed in\s+(.+?)\s+on\s+(.+)$/i);
+      if (match) {
+        result.country = match[1].trim();
+        result.reviewed_on = match[2].trim();
+      }
+      return result;
+    }
+
+    function extractRating(reviewEl) {
+      const alt = safeText(reviewEl.querySelector('[data-hook="review-star-rating"] .a-icon-alt'))
+        || safeText(reviewEl.querySelector('.review-rating .a-icon-alt'));
+      if (!alt) return { rating_text: '', rating_value: '' };
+      const match = alt.match(/([0-9.]+)\s+out of\s+5/i);
+      return {
+        rating_text: alt,
+        rating_value: match ? match[1] : ''
+      };
+    }
+
+    function extractFormatData(reviewEl) {
+      const formatStrip = reviewEl.querySelector('[data-hook="format-strip"]');
+      const raw = safeText(formatStrip);
+      const out = {
+        format_strip: raw,
+        color: '',
+        size: '',
+        style: ''
+      };
+
+      if (!raw) return out;
+
+      const parts = raw.split('|').map(s => s.trim()).filter(Boolean);
+      for (const part of parts) {
+        const idx = part.indexOf(':');
+        if (idx === -1) continue;
+        const key = part.slice(0, idx).trim().toLowerCase();
+        const value = part.slice(idx + 1).trim();
+        if (key === 'color') out.color = value;
+        else if (key === 'size') out.size = value;
+        else if (key === 'style') out.style = value;
+      }
+      return out;
+    }
+
+    function extractImages(reviewEl) {
+      const images = Array.from(reviewEl.querySelectorAll('[data-hook="review-image-tile"]'))
+        .map(img => img.getAttribute('src') || img.getAttribute('data-src') || '')
+        .map(src => src.trim())
+        .filter(Boolean);
+
+      return {
+        image_count: images.length,
+        image_urls: images.join(' | ')
+      };
+    }
+
+    function detectVerifiedPurchase(reviewEl) {
+      return !!reviewEl.querySelector('[data-hook="avp-badge"]');
+    }
+
+    function escapeCsv(value) {
+      const s = value == null ? '' : String(value);
+      if (/[",\n\r]/.test(s)) {
+        return '"' + s.replace(/"/g, '""') + '"';
+      }
+      return s;
+    }
+
+    function toCsv(rows) {
+      if (!rows.length) return '';
+      const headers = Object.keys(rows[0]);
+      const lines = [headers.map(escapeCsv).join(',')];
+      for (const row of rows) {
+        lines.push(headers.map(h => escapeCsv(row[h])).join(','));
+      }
+      return lines.join('\r\n');
+    }
+
+    function buildPreview(rows) {
+      if (!rows.length) {
+        previewWrap.hidden = true;
+        previewTable.innerHTML = '';
+        return;
+      }
+
+      const previewRows = rows.slice(0, 10);
+      const columns = [
+        'reviewer_name',
+        'title',
+        'rating_value',
+        'country',
+        'reviewed_on',
+        'verified_purchase',
+        'text'
+      ];
+
+      let html = '<thead><tr>' + columns.map(c => `<th>${c}</th>`).join('') + '</tr></thead><tbody>';
+      for (const row of previewRows) {
+        html += '<tr>' + columns.map(c => `<td>${String(row[c] ?? '').replace(/[&<>]/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[ch]))}</td>`).join('') + '</tr>';
+      }
+      html += '</tbody>';
+
+      previewTable.innerHTML = html;
+      previewWrap.hidden = false;
+    }
+
+    function parseAmazonReviews(rawHtml) {
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(rawHtml, 'text/html');
+
+      const reviewNodes = Array.from(doc.querySelectorAll('li.review[data-hook="review"]'));
+      const rows = [];
+
+      for (const reviewEl of reviewNodes) {
+        const reviewId = reviewEl.getAttribute('id') || '';
+        const reviewerName = safeText(reviewEl.querySelector('.a-profile-name'));
+        const title = safeText(reviewEl.querySelector('[data-hook="review-title"] span:last-child'))
+          || safeText(reviewEl.querySelector('[data-hook="review-title"]'));
+        const reviewDateRaw = safeText(reviewEl.querySelector('[data-hook="review-date"]'));
+        const dateParts = extractCountryAndReviewedOn(reviewDateRaw);
+        const verifiedPurchase = detectVerifiedPurchase(reviewEl);
+        const reviewText = normalizeMultilineText(reviewEl.querySelector('[data-hook="review-body"]'));
+        const rating = extractRating(reviewEl);
+        const formatData = extractFormatData(reviewEl);
+        const images = extractImages(reviewEl);
+        const helpfulText = safeText(reviewEl.querySelector('[data-hook="helpful-vote-statement"]'));
+        const profileUrl = reviewEl.querySelector('.a-profile')?.getAttribute('href') || '';
+        const reviewUrl = reviewEl.querySelector('[data-hook="review-title"]')?.getAttribute('href') || '';
+
+        rows.push({
+          review_id: reviewId,
+          reviewer_name: reviewerName,
+          profile_url: profileUrl,
+          title,
+          rating_value: rating.rating_value,
+          rating_text: rating.rating_text,
+          country: dateParts.country,
+          reviewed_on: dateParts.reviewed_on,
+          raw_review_date: dateParts.raw_review_date,
+          verified_purchase: verifiedPurchase ? 'true' : 'false',
+          text: reviewText,
+          color: formatData.color,
+          size: formatData.size,
+          style: formatData.style,
+          format_strip: formatData.format_strip,
+          image_count: String(images.image_count),
+          image_urls: images.image_urls,
+          helpful_vote_statement: helpfulText,
+          review_url: reviewUrl
+        });
+      }
+
+      return rows;
+    }
+
+    function updateSummary(rows, rawHtmlLength) {
+      if (!rows.length) {
+        summary.innerHTML = '<span class="pill bad">No reviews found</span>';
+        return;
+      }
+
+      const verified = rows.filter(r => r.verified_purchase === 'true').length;
+      const withImages = rows.filter(r => Number(r.image_count) > 0).length;
+      const ratings = rows.map(r => Number(r.rating_value)).filter(n => !Number.isNaN(n));
+      const avg = ratings.length
+        ? (ratings.reduce((a, b) => a + b, 0) / ratings.length).toFixed(2)
+        : '';
+
+      summary.innerHTML = `
+        <div class="stat"><div>Input size</div><div>${rawHtmlLength.toLocaleString()} chars</div></div>
+        <div class="stat"><div>Reviews parsed</div><div><span class="pill good">${rows.length}</span></div></div>
+        <div class="stat"><div>Verified purchases</div><div>${verified}</div></div>
+        <div class="stat"><div>Reviews with images</div><div>${withImages}</div></div>
+        <div class="stat"><div>Average rating</div><div>${avg || 'N/A'}</div></div>
+        <div class="stat"><div>CSV columns</div><div>${Object.keys(rows[0]).length}</div></div>
+      `;
+    }
+
+    async function loadFileAsText(file) {
+      if (!file) return;
+      setLog(`Loading file: ${file.name} (${file.size.toLocaleString()} bytes)...`);
+      const text = await file.text();
+      htmlInput.value = text;
+      setLog(`Loaded file successfully. ${text.length.toLocaleString()} characters ready to parse.`);
+    }
+
+    fileInput.addEventListener('change', async (event) => {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      try {
+        await loadFileAsText(file);
+      } catch (error) {
+        console.error(error);
+        setLog(`Failed to load file: ${error.message}`);
+      }
+    });
+
+    parseBtn.addEventListener('click', () => {
+      const rawHtml = htmlInput.value;
+      if (!rawHtml.trim()) {
+        setLog('No HTML provided. Paste HTML or load a file first.');
+        summary.innerHTML = '<span class="pill warn">Missing input</span>';
+        downloadBtn.disabled = true;
+        buildPreview([]);
+        return;
+      }
+
+      try {
+        setLog('Parsing reviews...');
+        parsedRows = parseAmazonReviews(rawHtml);
+        updateSummary(parsedRows, rawHtml.length);
+        buildPreview(parsedRows);
+
+        if (!parsedRows.length) {
+          downloadBtn.disabled = true;
+          setLog('Parsing completed, but no review nodes matched li.review[data-hook="review"]. Check whether the pasted HTML contains review cards.');
+          return;
+        }
+
+        downloadBtn.disabled = false;
+        setLog(`Parsing completed successfully. ${parsedRows.length} reviews found.`);
+      } catch (error) {
+        console.error(error);
+        parsedRows = [];
+        downloadBtn.disabled = true;
+        buildPreview([]);
+        summary.innerHTML = '<span class="pill bad">Parse failed</span>';
+        setLog(`Parse failed: ${error.message}`);
+      }
+    });
+
+    downloadBtn.addEventListener('click', () => {
+      if (!parsedRows.length) {
+        setLog('Nothing to download. Parse reviews first.');
+        return;
+      }
+
+      const csv = toCsv(parsedRows);
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `amazon_reviews_${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setLog(`CSV downloaded successfully with ${parsedRows.length} rows.`);
+    });
+
+    clearBtn.addEventListener('click', () => {
+      htmlInput.value = '';
+      fileInput.value = '';
+      parsedRows = [];
+      downloadBtn.disabled = true;
+      previewWrap.hidden = true;
+      previewTable.innerHTML = '';
+      summary.textContent = 'No data parsed yet.';
+      setLog('Cleared input and results.');
+    });
+  </script>
+</body>
+</html>
